@@ -98,6 +98,18 @@ textarea:focus,input:focus,select:focus{outline:2px solid var(--brand);outline-o
 .empty{background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:10px;padding:10px 12px;font-size:13px}
 #menu2{display:none}
 
+.tw{overflow-x:auto}.tb{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0}
+.tb th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.3px;color:var(--muted);border-bottom:1px solid var(--line);padding:6px 8px;white-space:nowrap}
+.tb td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}.tb tr:last-child td{border-bottom:0}
+.sc{display:flex;align-items:center;gap:8px;min-width:130px}.sc .trk{flex:1}.sc b{font-variant-numeric:tabular-nums;font-size:12px}
+.tool.zero{background:var(--warn-bg);border-color:var(--warn-line)}.arr{color:var(--brand-2);font-weight:700;padding:0 2px}
+#mout{display:flex;flex-direction:column;gap:14px}
+.acards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.acd{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--chip);display:flex;flex-direction:column;gap:4px;font-size:13px}
+.acd .h{display:flex;gap:8px;align-items:flex-start}.acd .rk{background:var(--brand);color:var(--brand-ink);border-radius:50%;width:22px;height:22px;display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}
+.acd small{color:var(--muted)}
+.srcs a{display:block;font-size:13px;margin:4px 0;overflow-wrap:anywhere}
+
 .fb{display:flex;align-items:center;gap:6px;margin-top:8px}
 .fb button{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:2px 9px;font-size:14px;line-height:1.4}
 .fb button:hover{border-color:var(--brand)}
@@ -272,16 +284,41 @@ $('stream').checked=ls.get('rintis_stream')==='1';
 $('stream').onchange=e=>ls.set('rintis_stream',e.target.checked?'1':'0');
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function inline(s){
+  return esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[\s(])\*([^*\n]+)\*/g,'$1<i>$2</i>')
+   .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>')
+   .replace(/(^|[\s(])(https?:\/\/[^\s<)]*[^\s<).,;])/g,'$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+}
+const isRow=l=>/^\s*\|.*\|\s*$/.test(l),isSep=l=>/^\s*\|[\s:|-]+\|\s*$/.test(l);
+const splitRow=l=>l.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());
+function parseTable(L,i){
+  const rows=[];let j=i;
+  while(j<L.length){
+    if(isRow(L[j])){if(!isSep(L[j]))rows.push(splitRow(L[j]));j++}
+    else if(!L[j].trim()){let k=j;while(k<L.length&&!L[k].trim())k++;if(k<L.length&&isRow(L[k])&&k-j<=2)j=k;else break}
+    else break;
+  }
+  return{cells:rows,end:j};
+}
+function tableMd(cells){
+  if(!cells.length)return '';
+  return '<div class="tw"><table class="tb"><thead><tr>'+cells[0].map(c=>'<th>'+inline(c)+'</th>').join('')+'</tr></thead><tbody>'+
+   cells.slice(1).map(r=>'<tr>'+r.map(c=>'<td>'+inline(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+}
 function md(s){
-  let h=esc(s||'').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[\s(])\*([^*\n]+)\*/g,'$1<i>$2</i>')
-   .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>');
-  const out=[];let list=null;
-  h.split('\n').forEach(l=>{
+  const L=(s||'').split('\n'),out=[];let list=null;
+  const close=()=>{if(list){out.push('</'+list+'>');list=null}};
+  for(let i=0;i<L.length;i++){
+    const l=L[i];
+    if(isRow(l)){close();const t=parseTable(L,i);out.push(tableMd(t.cells));i=t.end-1;continue}
     const m=l.match(/^\s*([-*•]|\d+[.)])\s+(.*)/);
-    if(m){const t=/\d/.test(m[1])?'ol':'ul';if(list!==t){if(list)out.push('</'+list+'>');out.push('<'+t+'>');list=t}out.push('<li>'+m[2]+'</li>')}
-    else{if(list){out.push('</'+list+'>');list=null}const hm=l.match(/^#{1,4}\s+(.*)/);out.push(hm?'<p><b>'+hm[1]+'</b></p>':(l.trim()?'<p>'+l+'</p>':''))}
-  });
-  if(list)out.push('</'+list+'>');return out.join('');
+    if(m){const t=/\d/.test(m[1])?'ol':'ul';if(list!==t){close();out.push('<'+t+'>');list=t}out.push('<li>'+inline(m[2])+'</li>');continue}
+    close();
+    if(/^\s*-{3,}\s*$/.test(l)){out.push('<hr style="border:0;border-top:1px solid var(--line)">');continue}
+    const hm=l.match(/^#{1,4}\s+(.*)/);
+    out.push(hm?'<p><b>'+inline(hm[1])+'</b></p>':(l.trim()?'<p>'+inline(l)+'</p>':''));
+  }
+  close();return out.join('');
 }
 
 /* ---------- API ---------- */
@@ -529,13 +566,64 @@ function gapHTML(g){
   h+='</table></div><ol class="top5">'+g.slice(0,5).map(x=>'<li><b>'+esc(x.th)+'</b> × '+esc(x.dm)+' <span style="color:var(--muted)">('+f2(x.s)+')</span></li>').join('')+'</ol>';
   return h;
 }
-function renderMap(m,sid){
-  const e=extract(m.tools_used||[]);
-  $('mout').innerHTML=
-   '<div class="pnl" style="margin-bottom:14px"><h3>Ringkasan agen</h3><div class="bubble" style="padding:6px 0;max-width:none">'+md(m.content)+'</div><p style="margin:8px 0 0"><button class="btn" id="toChat">Lanjutkan di chat</button></p></div>'+
-   '<div class="grid2"><div class="pnl"><h3>Afinitas dosen pembimbing</h3><p class="sub">Prediksi kecocokan dosen dengan topik (link prediction).</p>'+advHTML(e.adv)+'</div>'+
-   '<div class="pnl"><h3>Celah riset: teori × domain</h3><p class="sub">Kombinasi yang belum pernah dipasangkan, diurutkan menurut skor prediksi.</p>'+gapHTML(e.gap)+'</div></div>'+
-   '<div class="pnl" style="margin-top:14px">'+(metaHTML({tools_used:m.tools_used,thinking_used:false})||'<p class="sub">Tidak ada alat yang dipanggil.</p>')+'</div>';
+function parseAnswer(text){
+  const L=(text||'').split('\n'),tables=[],adv=[],src=[];let cur=null;
+  const push=()=>{if(cur&&cur.s!=null)adv.push(cur);cur=null};
+  for(let i=0;i<L.length;i++){
+    if(isRow(L[i])){
+      const t=parseTable(L,i);let title=null,fb=null;
+      for(let k=i-1;k>=Math.max(0,i-8);k--){const x=L[k].trim();if(!x||isRow(x))continue;if(!fb)fb=x;if(/^[A-Z]\.\s+\S/.test(x)){title=x;break}}
+      title=(title||fb||'Tabel').replace(/^[A-Z]\.\s+/,'');
+      if(t.cells.length)tables.push({title,head:t.cells[0],rows:t.cells.slice(1)});
+      i=t.end-1;continue;
+    }
+    const line=L[i].trim();let m;
+    if((m=line.match(/^\d+[.)]\s+(.+)/))){push();cur={n:m[1].replace(/\s*\(([^)]*)\)\s*$/,(x,a)=>{cur=null;return ''}).trim(),tag:(m[1].match(/\(([^)]*)\)\s*$/)||[])[1]}}
+    else if(cur){
+      if((m=line.match(/Skor Afinitas:\s*([\d.,]+)/i)))cur.s=parseFloat(m[1].replace(',','.'));
+      else if((m=line.match(/^Jabatan:\s*(.+)/i)))cur.role=m[1];
+      else if((m=line.match(/^Topik Riset Utama:\s*(.+)/i)))cur.topic=m[1];
+      else if((m=line.match(/^Profil:\s*(https?:\/\/\S+)/i)))cur.url=m[1];
+    }
+    if((m=line.match(/^(https?:\/\/\S+)\s+-\s+(.+)/)))src.push({url:m[1],t:m[2]});
+  }
+  push();
+  return{tables,adv,src};
+}
+function advCards(a){
+  if(!a.length)return '<div class="empty">Belum ada skor afinitas dosen yang terbaca dari respons agen.</div>';
+  const mx=Math.max(1,...a.map(x=>x.s));
+  return '<div class="acards">'+a.map((x,i)=>'<div class="acd"><div class="h"><span class="rk">'+(i+1)+'</span><div><b>'+esc(x.n)+'</b>'+(x.tag?' <span class="tool">'+esc(x.tag)+'</span>':'')+(x.role?'<br><small>'+esc(x.role)+'</small>':'')+'</div></div>'+
+   '<div class="sc"><span class="trk"><i style="width:'+Math.max(2,x.s/mx*100)+'%"></i></span><b>'+f2(x.s)+'</b></div>'+
+   (x.topic?'<small>'+esc(x.topic)+'</small>':'')+(x.url?'<a href="'+esc(x.url)+'" target="_blank" rel="noopener" style="font-size:12px;color:var(--brand)">Profil dosen ↗</a>':'')+'</div>').join('')+'</div>';
+}
+function cellHTML(v,head,col,mx){
+  const h=head[col]||'';
+  if(/skor|score/i.test(h)&&v!==''&&!isNaN(parseFloat(v))){const n=parseFloat(v);return '<div class="sc"><span class="trk"><i style="width:'+Math.max(2,(n<=1?n:n/mx)*100)+'%"></i></span><b>'+esc(v)+'</b></div>'}
+  if(/^https?:\/\/\S+$/.test(v))return '<a href="'+esc(v)+'" target="_blank" rel="noopener" style="color:var(--brand)">Buka ↗</a>';
+  if(/jumlah/i.test(h)&&v==='0')return '<span class="tool zero">0 · belum ada</span>';
+  return inline(v).replace(/\s*↔\s*/g,' <span class="arr">↔</span> ');
+}
+function tablePanel(t){
+  const mx=t.head.map((h,c)=>/skor|score/i.test(h)?Math.max(1,...t.rows.map(r=>parseFloat(r[c])||0)):1);
+  const sub=t.head.some(h=>/gap/i.test(h))?'Pasangan topik yang belum pernah digabung. Skor tinggi berarti celah yang menjanjikan.':t.head.some(h=>/dosen ahli/i.test(h))?'Topik yang relevan namun belum ada tugas akhirnya, beserta dosen yang menguasainya.':t.head.some(h=>/kesamaan/i.test(h))?'Kedekatan semantik dengan topik Anda (embedding teks).':'';
+  return '<div class="pnl"><h3>'+esc(t.title)+'</h3>'+(sub?'<p class="sub">'+sub+'</p>':'')+'<div class="tw"><table class="tb"><thead><tr>'+t.head.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+
+   t.rows.map(r=>'<tr>'+t.head.map((h,c)=>'<td>'+cellHTML(r[c]||'',t.head,c,mx[c])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></div>';
+}
+const prio=t=>t.head.some(h=>/gap/i.test(h))?0:t.head.some(h=>/dosen ahli/i.test(h))?1:t.head.some(h=>/kesamaan/i.test(h))?2:3;
+function renderMap(m,sid,topic){
+  const P=parseAnswer(m.content),e=extract(m.tools_used||[]);
+  const adv=P.adv.length?P.adv:e.adv.map(x=>({n:x.n,s:x.s}));
+  const hasGap=P.tables.some(t=>t.head.some(h=>/gap/i.test(h)));
+  let h='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><h3 style="margin:0;flex:1">Hasil analisis: '+esc(topic)+'</h3><button class="btn" id="toChat">Lanjutkan di chat</button></div>';
+  h+='<div class="pnl"><h3>Afinitas dosen pembimbing</h3><p class="sub">Prediksi kecocokan dosen dengan topik (hybrid vektor semantik dan embedding graf).</p>'+advCards(adv)+'</div>';
+  P.tables.slice().sort((a,b)=>prio(a)-prio(b)).forEach(t=>h+=tablePanel(t));
+  if(!hasGap&&e.gap.length)h+='<div class="pnl"><h3>Celah riset: teori × domain</h3>'+gapHTML(e.gap)+'</div>';
+  if(P.src.length)h+='<div class="pnl srcs"><h3>Sumber &amp; provenansi</h3><p class="sub">Tugas akhir di repositori yang menjadi dasar jawaban.</p>'+P.src.map(x=>'<a href="'+esc(x.url)+'" target="_blank" rel="noopener">'+esc(x.t)+' ↗</a>').join('')+'</div>';
+  h+='<details class="pnl"><summary>Jawaban lengkap agen</summary><div class="bubble" style="padding:8px 0;max-width:none">'+md(m.content)+'</div></details>';
+  const mh=metaHTML({tools_used:m.tools_used,thinking_used:false});
+  if(mh)h+='<div class="pnl">'+mh+'</div>';
+  $('mout').innerHTML=h;
   $('toChat').onclick=()=>openSession(sid);
 }
 $('mf').onsubmit=async ev=>{
@@ -547,7 +635,7 @@ $('mf').onsubmit=async ev=>{
     const s=await api('/chats',{method:'POST',body:JSON.stringify({title:'[Peta Riset] '+topic.slice(0,48),lab_filter:lab})});
     const q='Analisis topik TA berikut: "'+topic+'". Gunakan alat graf untuk (1) menampilkan afinitas dosen pembimbing beserta skor numeriknya, dan (2) menampilkan celah riset pada persimpangan teori dan domain beserta skor numeriknya. Sertakan sumber (DOI) bila ada.';
     const d=await api('/chats/'+s.id+'/messages',{method:'POST',body:JSON.stringify({message:q,lab_filter:lab,include_thinking:null})});
-    renderMap(d.assistant_message,s.id);loadList().catch(()=>{});
+    renderMap(d.assistant_message,s.id,topic);loadList().catch(()=>{});
   }catch(e){if(e.message!=='401')$('mout').innerHTML='<div class="pnl" style="background:var(--err-bg)"><b>Gagal.</b> '+esc(e.message)+'</div>'}
   busy=false;$('m_go').disabled=false;
 };
